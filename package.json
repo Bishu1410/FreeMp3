@@ -1,0 +1,17 @@
+{
+  "name": "youtube-song-links-mp3",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Resolve YouTube links from CSV/TXT and download them as MP3s using Arroxy's yt-dlp-bridge SDK.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "download": "node download_mp3.mjs",
+    "test": "node --test test_download_mp3.mjs"
+  },
+  "dependencies": {
+    "yt-dlp-bridge": "^0.6.2"
+  }
+}

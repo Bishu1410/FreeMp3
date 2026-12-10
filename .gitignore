@@ -1,0 +1,9 @@
+node_modules/
+**/node_modules/
+web/dist/
+output/mp3/
+**/.tmp/
+.DS_Store
+*.zip
+.env
+.env.local

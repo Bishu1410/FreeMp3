@@ -1,0 +1,83 @@
+# List 1 to 50 songs, one per line. Lines starting with '#' are ignored.
+Aaoge Tum Kabhi - The Local Train
+
+Dil Mere-The Local Train
+
+Aaftab-The Local Train
+
+Kaise Jiyun-The Local Train
+
+Yeh Zindagi Hai - The Local Train
+
+Aaftaab-The Local Train
+
+Khudi- The Local Train
+
+Aakhri Salaam - The Local Train
+Mizaaj-The Local Train
+
+Mere Yaar - The Local Train
+
+"Baarishein - Anuv Jain
+
+Husn - Anuv Jain
+
+Alag Aasmaan - Anuv Jain
+
+Gul-Anuv Jain
+
+Jo Tum Mere Ho - Anuv Jain
+
+Kasoor-Prateek Kuhad
+
+Tune Kaha - Prateek Kuhad
+
+cold/mess - Prateek Kuhad
+
+Co2 -Prateek Kuhad
+
+Dil Beparvah - Ankur Tewari, Prateek Kuhad
+
+Dooba Dooba - Silk Route
+
+Hoshwalon Ko Khabar Kya - Jagjit Singh
+
+Maeri-Euphoria
+
+Dhoom Pichak Dhoom - Euphoria
+
+Mann Kasturi - Swanand Kirkire
+
+Mann Mera-Gajendra Verma
+
+Phir Se Ud Chala - Mohit Chauhan
+
+Kun Faya Kun - A.R. Rahman, Javed Ali, Mohit Chauhan
+
+Iktara - Kavita Seth, Amit Trivedi
+
+Jiyein Kyun - Pritam, Papon
+
+Marz-The Yellow Diary
+
+Gul-The Yellow Diary Buniyaad - The Yellow Diary
+
+Roz Roz-The Yellow Diary, Shilpa Rao
+
+Bawara - Nalayak
+
+Mann-The Yellow Diary
+
+Noorie - Nalayak
+
+Kabhi Soch - Nalayak
+
+Jogi-Swastik The Band
+
+Andhere Sheher - Swastik The Band
+
+Mallah-Agnee
+
+Sadho Re Agnee
+
+Neend Na Aaye - Fuzon

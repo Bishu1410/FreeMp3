@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: youtube-song-links-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: DEFAULT_CONCURRENCY
+        value: "2"
+      - key: MAX_CONCURRENCY
+        value: "4"
+      - key: ALLOWED_ORIGINS
+        value: "*"

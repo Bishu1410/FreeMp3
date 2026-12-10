@@ -1,0 +1,17 @@
+{
+  "name": "youtube-song-links-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Free-tier Docker-ready HTTP + SSE backend that resolves song names to YouTube links, downloads MP3s in parallel via Arroxy yt-dlp-bridge, and packages a ZIP archive.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "archiver": "^7.0.1",
+    "yt-dlp-bridge": "^0.6.2"
+  }
+}
