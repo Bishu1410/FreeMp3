@@ -14,9 +14,9 @@ RUN curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp 
 
 WORKDIR /app
 
-# Install backend dependencies (yt-dlp-bridge + archiver)
-COPY backend/package.json ./backend/package.json
-RUN cd /app/backend && npm install --omit=dev
+# Install dependencies in /app/node_modules so both /app/backend and /app/lib resolve them
+COPY backend/package.json ./package.json
+RUN npm install --omit=dev
 
 # Copy shared parallel pipeline and backend server
 COPY lib ./lib
@@ -29,5 +29,4 @@ ENV MAX_CONCURRENCY=4
 
 EXPOSE 8787
 
-WORKDIR /app/backend
-CMD ["node", "server.mjs"]
+CMD ["node", "backend/server.mjs"]
