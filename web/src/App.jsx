@@ -141,6 +141,7 @@ export default function App() {
   const [spotifyUrl, setSpotifyUrl] = useState('');
   const [fetchingSpotify, setFetchingSpotify] = useState(false);
   const [spotifyNotice, setSpotifyNotice] = useState('');
+  const [spotifyError, setSpotifyError] = useState('');
   const [bitrateKbps, setBitrateKbps] = useState(192);
   const [concurrency, setConcurrency] = useState(2);
   const [embedThumbnail, setEmbedThumbnail] = useState(true);
@@ -293,16 +294,17 @@ export default function App() {
   async function handleFetchSpotify() {
     setErrorMessage('');
     setSpotifyNotice('');
+    setSpotifyError('');
 
     if (!backendUrl) {
       setShowSettings(true);
-      setErrorMessage('Set your backend server URL first (for example your Render or tunnel URL).');
+      setSpotifyError('Set your backend server URL first (tap the gear icon at the top).');
       return;
     }
 
     const trimmed = spotifyUrl.trim();
     if (!trimmed) {
-      setErrorMessage('Paste a public Spotify playlist, album, or track URL.');
+      setSpotifyError('Paste a public Spotify playlist, album, or track URL.');
       return;
     }
 
@@ -337,10 +339,10 @@ export default function App() {
       if (error && error.name === 'AbortError') {
         return;
       }
-      setErrorMessage(
+      setSpotifyError(
         error instanceof Error
           ? error.message
-          : 'Failed to extract songs from Spotify link.'
+          : 'Failed to reach backend to fetch Spotify songs.'
       );
     } finally {
       if (spotifyAbortRef.current === controller) {
@@ -654,11 +656,18 @@ export default function App() {
             <div className="input-row">
               <input
                 id="spotify-url-input"
-                type="url"
+                type="text"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 className="text-input"
-                placeholder="https://open.spotify.com/playlist/..."
+                placeholder="Paste open.spotify.com or spotify.link URL..."
                 value={spotifyUrl}
-                onChange={(e) => setSpotifyUrl(e.target.value)}
+                onChange={(e) => {
+                  setSpotifyUrl(e.target.value);
+                  if (spotifyError) setSpotifyError('');
+                }}
                 disabled={submitting || fetchingSpotify}
               />
               {fetchingSpotify ? (
@@ -680,6 +689,7 @@ export default function App() {
                 </button>
               )}
             </div>
+            {spotifyError && <p className="spotify-error">{spotifyError}</p>}
             {spotifyNotice && (
               <p className="spotify-notice">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
