@@ -9,7 +9,7 @@
   },
   "scripts": {
     "download": "node download_mp3.mjs",
-    "test": "node --test test_download_mp3.mjs"
+    "test": "node --test test_download_mp3.mjs test_spotify.mjs"
   },
   "dependencies": {
     "yt-dlp-bridge": "^0.6.2"

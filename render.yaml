@@ -13,3 +13,5 @@ services:
         value: "4"
       - key: ALLOWED_ORIGINS
         value: "*"
+      - key: YTDLP_JS_RUNTIME
+        value: "node"

@@ -20,12 +20,14 @@ import { toStructuredError } from 'yt-dlp-bridge/errors';
 import {
   buildChildEnv,
   DEFAULT_BITRATE_KBPS,
+  DEFAULT_JS_RUNTIME,
   downloadTrackAsMp3,
   MAX_SONGS,
   parsePlainTextSongs,
   resolveVideoTarget,
   runWithConcurrency,
 } from '../lib/song_pipeline.mjs';
+import { fetchSpotifyTracks } from '../lib/spotify.mjs';
 
 const PORT = Number.parseInt(process.env.PORT ?? '8787', 10);
 const WORKSPACE_ROOT = path.resolve(
@@ -112,9 +114,12 @@ async function readJsonBody(req, maxBytes = 256 * 1024) {
 function serializeJob(job) {
   const doneCount = job.tracks.filter((t) => t.status === 'done').length;
   const failedCount = job.tracks.filter((t) => t.status === 'failed').length;
-  const finishedCount = doneCount + failedCount;
+  const cancelledCount = job.tracks.filter((t) => t.status === 'cancelled').length;
+  const finishedCount = doneCount + failedCount + cancelledCount;
   const trackProgressSum = job.tracks.reduce((sum, track) => {
-    if (track.status === 'done' || track.status === 'failed') return sum + 100;
+    if (track.status === 'done' || track.status === 'failed' || track.status === 'cancelled') {
+      return sum + 100;
+    }
     if (track.status === 'converting') return sum + 95;
     if (track.status === 'downloading') return sum + Math.min(90, Math.max(15, track.progress));
     if (track.status === 'searching') return sum + 8;
@@ -124,9 +129,22 @@ function serializeJob(job) {
   const overallPercent =
     job.status === 'ready'
       ? 100
-      : job.tracks.length > 0
-        ? Math.min(99, Math.round(trackProgressSum / job.tracks.length))
-        : 0;
+      : job.status === 'cancelled'
+        ? Math.min(
+            99,
+            job.tracks.length > 0
+              ? Math.round(
+                  job.tracks.reduce((sum, t) => {
+                    if (t.status === 'done' || t.status === 'failed') return sum + 100;
+                    if (t.status === 'cancelled') return sum + t.progress;
+                    return sum + t.progress;
+                  }, 0) / job.tracks.length
+                )
+              : 0
+          )
+        : job.tracks.length > 0
+          ? Math.min(99, Math.round(trackProgressSum / job.tracks.length))
+          : 0;
 
   return {
     jobId: job.jobId,
@@ -135,6 +153,7 @@ function serializeJob(job) {
     total: job.tracks.length,
     doneCount,
     failedCount,
+    cancelledCount,
     finishedCount,
     overallPercent,
     bitrateKbps: job.bitrateKbps,
@@ -211,6 +230,13 @@ async function processJob(job, runtimeConfig) {
 
   try {
     await runWithConcurrency(job.tracks, job.concurrency, async (track) => {
+      if (job.cancelled) {
+        if (track.status === 'queued' || track.status === 'searching') {
+          track.status = 'cancelled';
+        }
+        return;
+      }
+
       track.status = 'searching';
       track.progress = 5;
       broadcastJob(job);
@@ -221,7 +247,15 @@ async function processJob(job, runtimeConfig) {
           env: runtimeConfig.env,
           timeoutMs: runtimeConfig.config.defaultTimeoutMs,
           cookiesFile: runtimeConfig.cookiesFile,
+          proxyUrl: runtimeConfig.proxyUrl,
+          jsRuntime: runtimeConfig.jsRuntime,
+          playerClients: runtimeConfig.playerClients,
         });
+
+        if (job.cancelled) {
+          track.status = 'cancelled';
+          return;
+        }
 
         track.resolvedUrl = videoTarget.url;
         track.title = videoTarget.title ?? track.query;
@@ -238,7 +272,11 @@ async function processJob(job, runtimeConfig) {
           env: runtimeConfig.env,
           timeoutMs: runtimeConfig.config.defaultTimeoutMs,
           cookiesFile: runtimeConfig.cookiesFile,
+          proxyUrl: runtimeConfig.proxyUrl,
+          jsRuntime: runtimeConfig.jsRuntime,
+          playerClients: runtimeConfig.playerClients,
           onProgress: (percent) => {
+            if (job.cancelled) return;
             track.progress = Math.max(track.progress, Math.min(92, percent));
             const now = Date.now();
             if (now - lastBroadcast >= 500) {
@@ -247,6 +285,7 @@ async function processJob(job, runtimeConfig) {
             }
           },
           onPhase: (phase) => {
+            if (job.cancelled) return;
             if (phase === 'converting') {
               track.status = 'converting';
               track.progress = 95;
@@ -254,6 +293,11 @@ async function processJob(job, runtimeConfig) {
             }
           },
         });
+
+        if (job.cancelled) {
+          track.status = 'cancelled';
+          return;
+        }
 
         if (!mp3Path) {
           throw new Error('MP3 output file path was not reported by yt-dlp.');
@@ -265,12 +309,24 @@ async function processJob(job, runtimeConfig) {
         track.progress = 100;
         broadcastJob(job);
       } catch (error) {
+        if (job.cancelled) {
+          track.status = 'cancelled';
+          return;
+        }
         const structured = toStructuredError(error);
         track.status = 'failed';
         track.error = structured.message;
         broadcastJob(job);
       }
     });
+
+    if (job.cancelled) {
+      await rm(job.dir, { recursive: true, force: true }).catch(() => {});
+      job.status = 'cancelled';
+      job.phase = 'Batch cancelled';
+      broadcastJob(job);
+      return;
+    }
 
     const successfulFiles = job.tracks
       .filter((track) => track.status === 'done' && track.filePath)
@@ -324,7 +380,8 @@ async function cleanupExpiredJobs() {
   const entries = [...jobs.values()].sort((a, b) => a.createdAt - b.createdAt);
 
   for (const job of entries) {
-    const isTerminal = job.status === 'ready' || job.status === 'failed';
+    const isTerminal =
+      job.status === 'ready' || job.status === 'failed' || job.status === 'cancelled';
     const expired = isTerminal && now - job.createdAt > JOB_TTL_MS;
     const overLimit = isTerminal && jobs.size > MAX_STORED_JOBS;
     if (!expired && !overLimit) continue;
@@ -338,9 +395,19 @@ async function main() {
   await mkdir(WORKSPACE_ROOT, { recursive: true });
   const baseConfig = loadConfig();
   const cookiesFile = await resolveCookiesFile();
+  const proxyUrl = process.env.YTDLP_PROXY?.trim() || undefined;
+  const jsRuntime = process.env.YTDLP_JS_RUNTIME?.trim() || DEFAULT_JS_RUNTIME;
+  const playerClients = process.env.YTDLP_PLAYER_CLIENTS?.trim() || undefined;
   const env = buildChildEnv(baseConfig.ffmpegPath);
   const envReport = await checkEnvironment(baseConfig);
-  const runtimeConfig = { config: baseConfig, env, cookiesFile };
+  const runtimeConfig = {
+    config: baseConfig,
+    env,
+    cookiesFile,
+    proxyUrl,
+    jsRuntime,
+    playerClients,
+  };
 
   setInterval(() => {
     void cleanupExpiredJobs();
@@ -368,8 +435,28 @@ async function main() {
           maxSongs: MAX_SONGS,
           defaultConcurrency: DEFAULT_BACKEND_CONCURRENCY,
           maxConcurrency: MAX_CONCURRENCY,
+          spotifySupport: true,
           cookiesConfigured: Boolean(cookiesFile),
+          proxyConfigured: Boolean(proxyUrl),
+          jsRuntime,
+          playerClients: playerClients ?? 'default+fallback(android,tv_embedded)',
         });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/spotify/extract') {
+        const body = await readJsonBody(req);
+        const spotifyUrl = typeof body.url === 'string' ? body.url.trim() : '';
+        const requestedMax = clampInt(Number(body.maxTracks), 1, MAX_SONGS, MAX_SONGS);
+        try {
+          const result = await fetchSpotifyTracks(spotifyUrl, { maxTracks: requestedMax });
+          sendJson(req, res, 200, result);
+        } catch (error) {
+          sendJson(req, res, 400, {
+            error:
+              error instanceof Error ? error.message : 'Could not extract songs from Spotify link.',
+          });
+        }
         return;
       }
 
@@ -412,6 +499,7 @@ async function main() {
           dir: jobDir,
           status: 'queued',
           phase: 'Queued',
+          cancelled: false,
           bitrateKbps,
           concurrency,
           embedThumbnail,
@@ -454,6 +542,39 @@ async function main() {
         return;
       }
 
+      const cancelMatch = /^\/api\/jobs\/([0-9a-f-]{36})\/cancel$/i.exec(url.pathname);
+      if (req.method === 'POST' && cancelMatch) {
+        const job = jobs.get(cancelMatch[1]);
+        if (!job) {
+          sendJson(req, res, 404, { error: 'Job not found or expired.' });
+          return;
+        }
+        const isTerminal =
+          job.status === 'ready' || job.status === 'failed' || job.status === 'cancelled';
+        if (!isTerminal) {
+          job.cancelled = true;
+          job.status = 'cancelled';
+          job.phase = 'Batch cancelled';
+          for (const track of job.tracks) {
+            if (track.status === 'queued' || track.status === 'searching') {
+              track.status = 'cancelled';
+            }
+          }
+          broadcastJob(job);
+          for (const client of job.sseClients) {
+            try {
+              client.end();
+            } catch {
+              // Ignore already-closed stream.
+            }
+          }
+          job.sseClients.clear();
+          await rm(job.dir, { recursive: true, force: true }).catch(() => {});
+        }
+        sendJson(req, res, 200, serializeJob(job));
+        return;
+      }
+
       const eventsMatch = /^\/api\/jobs\/([0-9a-f-]{36})\/events$/i.exec(url.pathname);
       if (req.method === 'GET' && eventsMatch) {
         const job = jobs.get(eventsMatch[1]);
@@ -471,7 +592,7 @@ async function main() {
 
         res.write(`data: ${JSON.stringify(serializeJob(job))}\n\n`);
 
-        if (job.status === 'ready' || job.status === 'failed') {
+        if (job.status === 'ready' || job.status === 'failed' || job.status === 'cancelled') {
           res.end();
           return;
         }
