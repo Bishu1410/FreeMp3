@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 const MAX_SONGS = 50;
+const DEFAULT_BACKEND_URL = 'https://youtube-song-links-backend.onrender.com';
 const STORAGE_BACKEND_KEY = 'songlinks_backend_url';
 const STORAGE_THEME_KEY = 'songlinks_theme';
 const STORAGE_MOOD_KEY = 'songlinks_mood';
@@ -78,10 +79,7 @@ function getInitialBackendUrl() {
   if (saved) return normalizeBaseUrl(saved);
   const envUrl = import.meta.env.VITE_API_BASE_URL;
   if (envUrl) return normalizeBaseUrl(envUrl);
-  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-    return 'http://localhost:8787';
-  }
-  return '';
+  return DEFAULT_BACKEND_URL;
 }
 
 function countSongs(text) {
@@ -282,13 +280,21 @@ export default function App() {
   function saveBackendUrl(event) {
     event.preventDefault();
     const clean = normalizeBaseUrl(backendDraft);
-    setBackendUrl(clean);
     if (clean) {
+      setBackendUrl(clean);
       window.localStorage.setItem(STORAGE_BACKEND_KEY, clean);
       setShowSettings(false);
     } else {
-      window.localStorage.removeItem(STORAGE_BACKEND_KEY);
+      resetBackendUrl();
     }
+  }
+
+  function resetBackendUrl() {
+    const fallback = normalizeBaseUrl(import.meta.env.VITE_API_BASE_URL) || DEFAULT_BACKEND_URL;
+    window.localStorage.removeItem(STORAGE_BACKEND_KEY);
+    setBackendUrl(fallback);
+    setBackendDraft(fallback);
+    setShowSettings(false);
   }
 
   async function handleFetchSpotify() {
@@ -633,9 +639,14 @@ export default function App() {
             <button type="submit" className="secondary-btn">
               Save
             </button>
+            {backendUrl !== DEFAULT_BACKEND_URL && (
+              <button type="button" className="ghost-btn" onClick={resetBackendUrl}>
+                Reset default
+              </button>
+            )}
           </div>
           <p className="helper-text">
-            Connect your Render backend or local Cloudflare tunnel URL.
+            Defaults to <code>{DEFAULT_BACKEND_URL}</code> unless you explicitly set a custom URL.
           </p>
         </form>
       )}
